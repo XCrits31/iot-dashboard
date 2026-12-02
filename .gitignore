@@ -1,0 +1,18 @@
+# Vygenerované súbory (make build)
+dist/
+
+# Závislosti a nástroje
+node_modules/
+.pio/
+
+# Tajné údaje (Wi-Fi heslá, tokeny) – nikdy do repozitára
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+*.log
