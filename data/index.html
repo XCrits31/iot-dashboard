@@ -2,9 +2,165 @@
 <html lang="sk">
 <head>
   <meta charset="utf-8">
-  <title>Inteligentný skleník</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Inteligentný skleník – IoT Dashboard</title>
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <h1>Inteligentný skleník</h1>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand__logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10z"/><path d="M2 21c0-3 1.9-5.4 5.3-6.2"/></svg>
+      </span>
+      <div>
+        <h1 class="brand__title">Inteligentný skleník</h1>
+        <p class="brand__meta">Zariadenie <span id="device-id">–</span> · simulovaný čas <span id="sim-time">--:--</span></p>
+      </div>
+    </div>
+    <div class="topbar__status">
+      <span id="connection" class="pill pill--online" role="status">Online</span>
+      <button id="offline-btn" class="btn btn--ghost" type="button" aria-pressed="false">Simulovať výpadok</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Merané veličiny -->
+    <section class="grid grid--sensors" aria-labelledby="sensors-title">
+      <h2 id="sensors-title" class="section-title">Meranie</h2>
+
+      <article class="card sensor" data-sensor="temperature">
+        <h3 class="sensor__name">Teplota vzduchu</h3>
+        <p class="sensor__value"><span data-role="value">--</span><span class="sensor__unit">°C</span></p>
+        <div class="meter" aria-hidden="true"><span class="meter__fill" data-role="fill"></span></div>
+        <p class="sensor__status" data-role="status">–</p>
+      </article>
+
+      <article class="card sensor" data-sensor="humidity">
+        <h3 class="sensor__name">Vlhkosť vzduchu</h3>
+        <p class="sensor__value"><span data-role="value">--</span><span class="sensor__unit">%</span></p>
+        <div class="meter" aria-hidden="true"><span class="meter__fill" data-role="fill"></span></div>
+        <p class="sensor__status" data-role="status">–</p>
+      </article>
+
+      <article class="card sensor" data-sensor="soilMoisture">
+        <h3 class="sensor__name">Vlhkosť pôdy</h3>
+        <p class="sensor__value"><span data-role="value">--</span><span class="sensor__unit">%</span></p>
+        <div class="meter" aria-hidden="true"><span class="meter__fill" data-role="fill"></span></div>
+        <p class="sensor__status" data-role="status">–</p>
+      </article>
+
+      <article class="card sensor" data-sensor="light">
+        <h3 class="sensor__name">Osvetlenie</h3>
+        <p class="sensor__value"><span data-role="value">--</span><span class="sensor__unit">lx</span></p>
+        <div class="meter" aria-hidden="true"><span class="meter__fill" data-role="fill"></span></div>
+        <p class="sensor__status" data-role="status">–</p>
+      </article>
+    </section>
+
+    <!-- Ovládanie -->
+    <section class="grid grid--controls" aria-labelledby="controls-title">
+      <h2 id="controls-title" class="section-title">Ovládanie</h2>
+
+      <div class="card">
+        <h3 class="card__title">Zariadenia</h3>
+        <ul class="switch-list">
+          <li class="switch-row">
+            <label class="switch" for="sw-fan">
+              <input id="sw-fan" type="checkbox" role="switch" data-actuator="fan">
+              <span class="switch__track" aria-hidden="true"></span>
+              <span class="switch__label">Ventilátor</span>
+            </label>
+            <span class="badge" data-badge="fan">VYP</span>
+          </li>
+          <li class="switch-row">
+            <label class="switch" for="sw-pump">
+              <input id="sw-pump" type="checkbox" role="switch" data-actuator="pump">
+              <span class="switch__track" aria-hidden="true"></span>
+              <span class="switch__label">Zavlažovacie čerpadlo</span>
+            </label>
+            <span class="badge" data-badge="pump">VYP</span>
+          </li>
+          <li class="switch-row">
+            <label class="switch" for="sw-light">
+              <input id="sw-light" type="checkbox" role="switch" data-actuator="growLight">
+              <span class="switch__track" aria-hidden="true"></span>
+              <span class="switch__label">Rastové svetlo</span>
+            </label>
+            <span class="badge" data-badge="growLight">VYP</span>
+          </li>
+        </ul>
+        <p id="hint-fan" class="hint" hidden>Ventilátor riadi termostat. Vypnite automatický režim, ak ho chcete ovládať ručne.</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card__title">Termostat</h3>
+        <div class="switch-row">
+          <label class="switch" for="sw-auto">
+            <input id="sw-auto" type="checkbox" role="switch">
+            <span class="switch__track" aria-hidden="true"></span>
+            <span class="switch__label">Automatický režim</span>
+          </label>
+          <span class="badge" data-badge="autoMode">VYP</span>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="setpoint-range">Cieľová teplota</label>
+          <div class="field__row">
+            <input id="setpoint-range" class="range" type="range" min="15" max="35" step="0.5" value="24">
+            <div class="number">
+              <input id="setpoint-number" type="text" inputmode="decimal" autocomplete="off" value="24" aria-describedby="setpoint-error">
+              <span class="number__unit">°C</span>
+            </div>
+          </div>
+          <p id="setpoint-error" class="field__error" role="alert" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Graf a udalosti -->
+    <section class="grid grid--insight" aria-labelledby="insight-title">
+      <h2 id="insight-title" class="section-title">Priebeh a udalosti</h2>
+
+      <div class="card card--chart">
+        <div class="card__head">
+          <h3 class="card__title">Teplota a vlhkosť vzduchu</h3>
+          <ul class="legend">
+            <li><span class="legend__dot legend__dot--temp"></span>Teplota (°C)</li>
+            <li><span class="legend__dot legend__dot--hum"></span>Vlhkosť (%)</li>
+          </ul>
+        </div>
+        <svg id="chart" class="chart" viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="Graf teploty a vlhkosti vzduchu za posledné merania">
+          <g id="chart-grid"></g>
+          <polyline id="line-temp" class="chart__line chart__line--temp" points=""/>
+          <polyline id="line-hum" class="chart__line chart__line--hum" points=""/>
+        </svg>
+      </div>
+
+      <div class="card">
+        <h3 class="card__title">Denník udalostí</h3>
+        <ul id="log" class="log" aria-live="polite"></ul>
+      </div>
+    </section>
+
+    <!-- Surový stav v JSON -->
+    <section class="grid" aria-labelledby="json-title">
+      <h2 id="json-title" class="section-title">Stav zariadenia (JSON)</h2>
+      <div class="card">
+        <details>
+          <summary>Zobraziť surový JSON stavu</summary>
+          <pre id="json-view" class="json" tabindex="0">{}</pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>IoT Web Dashboard · simulácia zariadenia ESP8266 · súbory v <code>data/</code> sa nahrávajú do LittleFS</p>
+  </footer>
+
+  <script src="js/device.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
