@@ -5,7 +5,7 @@ NODE ?= node
 PORT ?= 8080
 
 .DEFAULT_GOAL := help
-.PHONY: help run check test clean
+.PHONY: help run check test build clean
 
 help: ## Zobrazí dostupné príkazy
 	@echo "Dostupné príkazy:"
@@ -19,6 +19,9 @@ check: ## Skontroluje syntax JavaScriptu a štruktúru HTML
 
 test: ## Spustí automatizované testy
 	$(NODE) --test "tests/**/*.test.js"
+
+build: ## Pripraví súbory na nasadenie do adresára dist/
+	$(NODE) tools/build.js
 
 clean: ## Odstráni vygenerované súbory (dist/)
 	$(NODE) -e "require('fs').rmSync('dist', { recursive: true, force: true })"
