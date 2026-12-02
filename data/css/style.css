@@ -1,10 +1,7 @@
-/* ==========================================================================
-   Inteligentný skleník – IoT Dashboard
-   Štýly: farebné témy, základné prvky, karty a merané veličiny.
-   Bez externých fontov a knižníc (stránka sa nahráva do pamäte ESP8266).
-   ========================================================================== */
+/* Štýly pre Inteligentný skleník – IoT Dashboard.
+   Žiadne externé fonty ani knižnice, lebo stránka pôjde do pamäte ESP8266. */
 
-/* ---------- Farebné premenné (tmavá téma je predvolená) ---------- */
+/* ---------- Farby (predvolená je tmavá téma) ---------- */
 :root {
   --bg: #0e1512;
   --surface: #16201b;
@@ -117,7 +114,7 @@ code {
   gap: 10px;
 }
 
-/* ---------- Pill, odznaky, tlačidlá ---------- */
+/* ---------- Stavová pilulka, odznaky, tlačidlá ---------- */
 .pill {
   display: inline-flex;
   align-items: center;
@@ -318,7 +315,7 @@ code {
 .sensor[data-level="high"] .sensor__status { color: var(--warn); }
 .sensor[data-level="alert"] .sensor__status { color: var(--danger); }
 
-/* ---------- Ovládacie prvky: prepínače ---------- */
+/* ---------- Prepínače ---------- */
 .switch-list {
   list-style: none;
   margin: 0;
@@ -544,7 +541,7 @@ code {
   vector-effect: non-scaling-stroke;
 }
 
-/* ---------- Denník udalostí a JSON ---------- */
+/* ---------- Denník a JSON ---------- */
 .log {
   list-style: none;
   margin: 0;
@@ -601,9 +598,88 @@ summary {
   color: var(--muted);
 }
 
-/* ---------- Stav „zariadenie nedostupné“ ---------- */
+/* ---------- Keď je zariadenie offline ---------- */
 body.is-offline .sensor__value,
 body.is-offline .meter,
 body.is-offline .chart {
   opacity: 0.45;
+}
+
+/* ---------- Responzívnosť (najprv mobil, potom väčšie obrazovky) a svetlá téma ---------- */
+
+/* Tablet: merania v dvoch stĺpcoch */
+@media (min-width: 560px) {
+  .grid--sensors {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Väčší tablet: ovládanie vedľa seba */
+@media (min-width: 760px) {
+  .grid--controls {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Počítač: všetky štyri merania v rade, graf a denník vedľa seba */
+@media (min-width: 960px) {
+  .grid--sensors {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .grid--insight {
+    grid-template-columns: 2fr 1fr;
+  }
+}
+
+/* Malé telefóny */
+@media (max-width: 480px) {
+  .topbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .topbar__status {
+    justify-content: space-between;
+  }
+
+  .sensor__value {
+    font-size: 2.1rem;
+  }
+
+  .field__row {
+    gap: 12px;
+  }
+}
+
+/* Svetlá téma, ak ju má používateľ v systéme */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f1f6f2;
+    --surface: #ffffff;
+    --surface-2: #eef3ef;
+    --border: #d5e0d8;
+    --text: #14211a;
+    --muted: #5b6f63;
+    --accent: #1f9d55;
+    --accent-ink: #ffffff;
+    --warn: #b9770e;
+    --danger: #c9372c;
+    --info: #1b7fc4;
+    --shadow: 0 1px 2px rgba(20, 40, 28, 0.06), 0 8px 24px rgba(20, 40, 28, 0.06);
+  }
+
+  body {
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(31, 157, 85, 0.10), transparent 60%),
+      var(--bg);
+  }
+}
+
+/* Ak má používateľ vypnuté animácie, nepúšťame ich */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }
