@@ -55,7 +55,7 @@ iot-dashboard/
 | Nástroj | Verzia | Poznámka |
 |---|---|---|
 | Git | ľubovoľná | git-scm.com |
-| Node.js | 20 alebo novší | nodejs.org |
+| Node.js | 22 alebo novší (kvôli `node --test` s maskou súborov) | nodejs.org |
 | GNU Make | 4.x | Linux/macOS: už býva nainštalovaný. Windows: `winget install ezwinports.make` alebo `choco install make`; príkazy spúšťajte v termináli Git Bash |
 
 Overenie: `git --version`, `node --version`, `make --version`.

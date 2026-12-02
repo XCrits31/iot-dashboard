@@ -4,5 +4,5 @@
   "description": "Webové rozhranie inteligentného skleníka pre ESP8266 (simulácia)",
   "private": true,
   "license": "UNLICENSED",
-  "engines": { "node": ">=20" }
+  "engines": { "node": ">=22" }
 }
