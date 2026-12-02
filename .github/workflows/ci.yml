@@ -1,0 +1,36 @@
+# CI: pri každom push a pull requeste GitHub sám skontroluje, otestuje
+# a zostaví projekt. Ak niektorý krok zlyhá, zlyhá celý workflow.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    name: Check, test, build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Získanie zdrojového kódu
+        uses: actions/checkout@v4
+
+      - name: Príprava Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Kontrola zdrojového kódu
+        run: make check
+
+      - name: Automatizované testy
+        run: make test
+
+      - name: Zostavenie projektu
+        run: make build
+
+      - name: Uloženie výsledku zostavenia
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
