@@ -1,0 +1,19 @@
+# Makefile – automatizácia vývoja projektu IoT Dashboard
+# Použitie: make <príkaz>   (zoznam príkazov: make help)
+
+NODE ?= node
+PORT ?= 8080
+
+.DEFAULT_GOAL := help
+.PHONY: help run clean
+
+help: ## Zobrazí dostupné príkazy
+	@echo "Dostupné príkazy:"
+	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
+
+run: ## Spustí lokálny webový server (http://localhost:8080)
+	$(NODE) tools/serve.js data $(PORT)
+
+clean: ## Odstráni vygenerované súbory (dist/)
+	$(NODE) -e "require('fs').rmSync('dist', { recursive: true, force: true })"
+	@echo "Adresár dist/ bol odstránený."
