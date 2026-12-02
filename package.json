@@ -1,0 +1,8 @@
+{
+  "name": "iot-dashboard",
+  "version": "1.0.0",
+  "description": "Webové rozhranie inteligentného skleníka pre ESP8266 (simulácia)",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" }
+}
