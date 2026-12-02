@@ -1,11 +1,11 @@
 /**
- * device.js – softvérová simulácia IoT zariadenia (inteligentný skleník, ESP8266)
+ * device.js – simulácia skleníka (to, čo by inak robila doska ESP8266).
  *
- * Modul neobsahuje žiadnu prácu s DOM, vďaka čomu ho možno:
- *   - použiť v prehliadači (globálny objekt GreenhouseDevice),
- *   - otestovať v Node.js bez fyzickej dosky (require('./device.js')).
+ * Tu nie je nič o stránke (DOM), takže súbor ide použiť dvoma spôsobmi:
+ *   - v prehliadači (globálny objekt GreenhouseDevice),
+ *   - v Node.js pri testoch, bez fyzickej dosky.
  *
- * Stav zariadenia je vždy reprezentovaný objektom, ktorý sa dá serializovať do JSON.
+ * Stav zariadenia je obyčajný objekt, ktorý sa dá poslať ako JSON.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -18,28 +18,31 @@
 
   /* ---------- Konštanty ---------- */
 
-  /** Povolené rozsahy nastaviteľných hodnôt. */
+  // Povolený rozsah pre cieľovú teplotu
   const LIMITS = Object.freeze({
     setpoint: Object.freeze({ min: 15, max: 35, unit: '°C' }),
   });
 
-  const MINUTES_PER_TICK = 6;     // 1 tik = 6 simulovaných minút (deň trvá 4 minúty)
-  const MAX_SUN_LUX = 18000;      // maximálne denné osvetlenie
-  const GROW_LIGHT_LUX = 6000;    // príspevok rastového svetla
-  const SOIL_CUTOFF = 95;         // nad touto vlhkosťou sa čerpadlo vypne (ochrana)
-  const HYSTERESIS = 0.5;         // hysteréza termostatu v °C
+  const MINUTES_PER_TICK = 6;     // jeden tik = 6 minút v simulácii (celý deň trvá 4 minúty)
+  const MAX_SUN_LUX = 18000;      // najviac slnka cez deň
+  const GROW_LIGHT_LUX = 6000;    // koľko svetla pridá rastová lampa
+  const SOIL_CUTOFF = 95;         // nad touto vlhkosťou pôdy sa čerpadlo samo vypne
+  const HYSTERESIS = 0.5;         // aby ventilátor necvakal hore-dole pri hranici (°C)
 
   /* ---------- Pomocné funkcie ---------- */
 
+  // Drží číslo medzi min a max
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
   }
 
+  // Zaokrúhli na daný počet desatinných miest
   function round(value, digits) {
     const f = Math.pow(10, digits);
     return Math.round(value * f) / f;
   }
 
+  // Z minút od polnoci urobí text typu "08:30"
   function formatTime(totalMinutes) {
     const h = Math.floor(totalMinutes / 60) % 24;
     const m = Math.floor(totalMinutes % 60);
@@ -49,20 +52,19 @@
   /* ---------- Zariadenie ---------- */
 
   /**
-   * Vytvorí simulované zariadenie.
-   * @param {object} [options]
-   * @param {function} [options.random]    generátor čísel 0–1 (pre testy je možné dosadiť pevný)
-   * @param {number}   [options.startHour] počiatočná simulovaná hodina dňa
-   * @param {string}   [options.deviceId]  identifikátor zariadenia
+   * Vytvorí nové simulované zariadenie. Všetky nastavenia sú voliteľné:
+   *   random    - funkcia vracajúca číslo 0–1 (v testoch dám pevné, aby bol výsledok vždy rovnaký)
+   *   startHour - o koľkej hodine simulácia začína
+   *   deviceId  - meno zariadenia
    */
   function createDevice(options) {
     const opts = Object.assign(
       { random: Math.random, startHour: 8, deviceId: 'esp8266-greenhouse-01' },
       options
     );
-    const noise = function () { return opts.random() * 2 - 1; }; // -1 … +1
+    const noise = function () { return opts.random() * 2 - 1; }; // malá náhodná odchýlka od -1 do +1
 
-    // Interný (nezaokrúhlený) stav zariadenia
+    // Vnútorný stav zariadenia (hodnoty ešte nezaokrúhlené)
     const s = {
       online: true,
       ticks: 0,
@@ -79,7 +81,7 @@
       events: [],
     };
 
-    /** Automatický termostat: ovláda ventilátor s hysterézou. */
+    // Termostat: v automatickom režime sám zapína a vypína ventilátor
     function applyAutoMode(events) {
       if (!s.autoMode) return;
       if (!s.fan && s.temperature > s.setpoint + HYSTERESIS) {
@@ -91,7 +93,7 @@
       }
     }
 
-    /** Jeden krok simulácie – prepočíta všetky senzory. */
+    // Jeden krok simulácie: prepočíta všetky senzory
     function tick() {
       const events = [];
       if (s.online) {
@@ -99,7 +101,7 @@
         s.simMinutes = (s.simMinutes + MINUTES_PER_TICK) % 1440;
         const hour = s.simMinutes / 60;
 
-        // Denné svetlo: sínusoida medzi 6:00 a 18:00
+        // Slnko: od 6:00 do 18:00 podľa sínusoidy, v noci nula
         const daylight = Math.max(0, Math.sin((Math.PI * (hour - 6)) / 12));
         s.light = clamp(
           MAX_SUN_LUX * daylight + (s.growLight ? GROW_LIGHT_LUX : 0) + noise() * 150,
@@ -107,16 +109,16 @@
           MAX_SUN_LUX + GROW_LIGHT_LUX
         );
 
-        // Teplota sa približuje k rovnovážnej hodnote
+        // Teplota sa postupne približuje k hodnote, ktorá by v danej situácii nastala
         const outside = 16 + 7 * Math.sin((2 * Math.PI * (hour - 9)) / 24);
         const eqTemp = outside + 8 * daylight + (s.growLight ? 2.5 : 0) - (s.fan ? 7 : 0);
         s.temperature = clamp(s.temperature + (eqTemp - s.temperature) * 0.08 + noise() * 0.08, -5, 60);
 
-        // Vlhkosť vzduchu klesá s teplotou, ventilátor vysušuje, čerpadlo zvlhčuje
+        // Vlhkosť vzduchu: teplo ju znižuje, ventilátor vysúša, čerpadlo zvlhčuje
         const eqHum = 72 - (s.temperature - 20) * 1.5 + (s.pump ? 8 : 0) - (s.fan ? 12 : 0);
         s.humidity = clamp(s.humidity + (eqHum - s.humidity) * 0.07 + noise() * 0.4, 15, 99);
 
-        // Vlhkosť pôdy: odparovanie vs. zavlažovanie
+        // Vlhkosť pôdy: voda sa odparuje, čerpadlo ju dopĺňa
         const evaporation = 0.12 + Math.max(0, s.temperature - 18) * 0.012;
         s.soilMoisture = clamp(
           s.soilMoisture - evaporation + (s.pump ? 2.5 : 0) + noise() * 0.03,
@@ -124,7 +126,7 @@
           100
         );
 
-        // Bezpečnostné vypnutie čerpadla pri presýtení pôdy
+        // Poistka: keď je pôda príliš mokrá, čerpadlo sa vypne
         if (s.pump && s.soilMoisture >= SOIL_CUTOFF) {
           s.pump = false;
           events.push('pump_cutoff');
@@ -139,7 +141,7 @@
       return getState();
     }
 
-    /** Vráti kópiu stavu zariadenia vo forme, ktorá sa serializuje do JSON. */
+    // Vráti aktuálny stav ako objekt, ktorý ide rovno premeniť na JSON
     function getState() {
       return {
         device: {
@@ -160,16 +162,15 @@
       };
     }
 
-    /** Simulácia výpadku spojenia so zariadením. */
+    // Zapne alebo vypne "výpadok" zariadenia
     function setOnline(online) {
       s.online = Boolean(online);
     }
 
-    /**
-     * Aplikuje už overený príkaz. Vráti chybu (409) alebo null.
-     * Stavové konflikty (ručné ovládanie počas automatického režimu, presýtená pôda)
-     * sa dajú posúdiť až s ohľadom na aktuálny stav zariadenia.
-     */
+    // Vykoná príkaz, ktorý už prešiel kontrolou formátu. Ak príkaz nejde
+    // v aktuálnom stave vykonať (napr. ručný ventilátor pri automatike),
+    // vráti chybu pre kód 409, inak null.
+    // Dá sa to zistiť až tu, lebo treba poznať aktuálny stav zariadenia.
     function applyCommand(cmd) {
       const autoAfter = cmd.autoMode !== undefined ? cmd.autoMode : s.autoMode;
       if (cmd.fan !== undefined && autoAfter) {
@@ -184,20 +185,18 @@
           message: 'Pôda je dostatočne vlhká, čerpadlo nie je možné zapnúť.',
         };
       }
-      // Všetky kontroly prebehli – zmeny sa vykonajú naraz (atomicky)
+      // Všetko je v poriadku, takže zmeny zapíšeme naraz
       Object.keys(cmd).forEach(function (key) {
         s[key] = cmd[key];
       });
       return null;
     }
 
-    /**
-     * Simulácia HTTP rozhrania zariadenia. Rovnaké cesty a stavové kódy bude neskôr
-     * poskytovať webový server na ESP8266:
-     *   GET  /api/state    -> aktuálny stav
-     *   POST /api/control  -> zmena ovládacích prvkov (JSON v tele požiadavky)
-     * @returns {{status:number, body:string}} body je vždy JSON reťazec
-     */
+    // Napodobňuje HTTP server zariadenia. Rovnaké cesty a kódy bude neskôr
+    // mať aj skutočný server na ESP8266:
+    //   GET  /api/state    -> vráti aktuálny stav
+    //   POST /api/control  -> zmení ovládanie (JSON v tele požiadavky)
+    // Vracia { status, body }, kde body je vždy text vo formáte JSON.
     function handleRequest(method, path, body) {
       if (!s.online) {
         return respond(503, errorBody({ code: 'device_offline', message: 'Zariadenie nie je dostupné.' }));
@@ -223,7 +222,7 @@
       return respond(404, errorBody({ code: 'not_found', message: 'Neznáma cesta: ' + path }));
     }
 
-    // Prvotný výpočet osvetlenia, aby nebolo na začiatku nulové
+    // Jeden tik hneď na štarte, aby svetlo nezačínalo na nule
     tick();
     s.ticks = 0;
 
@@ -241,7 +240,7 @@
     method: { code: 'method_not_allowed', message: 'Nepovolená HTTP metóda.' },
   };
 
-  /** Typy polí, ktoré môže príkaz obsahovať. */
+  // Aké polia môže príkaz obsahovať a akého majú byť typu
   const COMMAND_FIELDS = Object.freeze({
     fan: 'boolean',
     pump: 'boolean',
@@ -250,10 +249,8 @@
     setpoint: 'number',
   });
 
-  /**
-   * Overí príkaz od používateľa. Vráti objekt {code, message} s popisom chyby,
-   * alebo null, ak je príkaz v poriadku.
-   */
+  // Skontroluje príkaz od používateľa. Ak je chyba, vráti {code, message},
+  // ak je všetko v poriadku, vráti null.
   function validateCommand(cmd) {
     if (cmd === null || typeof cmd !== 'object' || Array.isArray(cmd)) {
       return { code: 'invalid_body', message: 'Príkaz musí byť JSON objekt.' };
@@ -287,6 +284,27 @@
     return null;
   }
 
+  // Prečíta text z číselného poľa (napr. "24", "24,5" alebo " 27.5 ").
+  // Vráti {ok:true, value} alebo {ok:false, message} - správu zobrazíme používateľovi.
+  function parseSetpointInput(text) {
+    const lim = LIMITS.setpoint;
+    const raw = String(text === undefined || text === null ? '' : text).trim().replace(',', '.');
+    if (raw === '') {
+      return { ok: false, message: 'Zadajte cieľovú teplotu.' };
+    }
+    if (!/^-?\d+(\.\d+)?$/.test(raw)) {
+      return { ok: false, message: 'Zadajte platné číslo, napríklad 24 alebo 24,5.' };
+    }
+    const value = Number(raw);
+    if (value < lim.min || value > lim.max) {
+      return {
+        ok: false,
+        message: 'Hodnota musí byť v rozsahu ' + lim.min + ' – ' + lim.max + ' ' + lim.unit + '.',
+      };
+    }
+    return { ok: true, value: value };
+  }
+
   function errorBody(error) {
     return { ok: false, error: error };
   }
@@ -298,6 +316,7 @@
   return {
     createDevice: createDevice,
     validateCommand: validateCommand,
+    parseSetpointInput: parseSetpointInput,
     LIMITS: LIMITS,
     SOIL_CUTOFF: SOIL_CUTOFF,
   };

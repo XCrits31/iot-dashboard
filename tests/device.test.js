@@ -1,19 +1,19 @@
 /**
- * Automatizované testy logiky simulovaného zariadenia.
- * Spúšťajú sa bez fyzickej dosky: `make test` (node --test).
+ * Testy logiky simulovaného zariadenia.
+ * Doska netreba, spustí sa to cez `make test` (node --test).
  */
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createDevice, validateCommand, LIMITS } = require('../data/js/device.js');
+const { createDevice, validateCommand, parseSetpointInput, LIMITS } = require('../data/js/device.js');
 
-/** Zariadenie bez náhodného šumu – výsledky sú reprodukovateľné. */
+// Zariadenie bez náhodného šumu, aby test dopadol vždy rovnako
 function quietDevice(options) {
   return createDevice(Object.assign({ random: function () { return 0.5; } }, options));
 }
 
-/** Pošle príkaz a vráti rozparsovanú odpoveď. */
+// Pošle príkaz a vráti odpoveď prečítanú z JSON
 function post(device, command) {
   const res = device.handleRequest('POST', '/api/control', JSON.stringify(command));
   return { status: res.status, json: JSON.parse(res.body) };
@@ -163,7 +163,7 @@ test('čerpadlo sa pri presýtení pôdy automaticky vypne', function () {
 });
 
 test('hodnoty senzorov ostávajú počas dlhej simulácie vo fyzikálnom rozsahu', function () {
-  const device = createDevice(); // so skutočným náhodným šumom
+  const device = createDevice(); // tu necháme skutočný náhodný šum
   post(device, { pump: true });
   for (let i = 0; i < 2000; i++) {
     const s = device.tick().sensors;
@@ -179,4 +179,21 @@ test('neznáma cesta a nepovolená metóda vrátia 404 a 405', function () {
   assert.equal(device.handleRequest('GET', '/api/nothing').status, 404);
   assert.equal(device.handleRequest('GET', '/api/control').status, 405);
   assert.equal(device.handleRequest('POST', '/api/state', '{}').status, 405);
+});
+
+test('číselné pole akceptuje platné hodnoty vrátane čiarky', function () {
+  assert.deepEqual(parseSetpointInput('24'), { ok: true, value: 24 });
+  assert.deepEqual(parseSetpointInput(' 27,5 '), { ok: true, value: 27.5 });
+  assert.equal(parseSetpointInput('15').ok, true);
+  assert.equal(parseSetpointInput('35').ok, true);
+});
+
+test('číselné pole zamietne prázdny, nečíselný a nepovolený vstup', function () {
+  ['', '   ', 'abc', '12abc', '1e3', '--5', '24.', '14.9', '35.1', '-40', '9999', null, undefined].forEach(
+    function (input) {
+      const res = parseSetpointInput(input);
+      assert.equal(res.ok, false, 'vstup „' + input + '“ mal byť zamietnutý');
+      assert.equal(typeof res.message, 'string');
+    }
+  );
 });
