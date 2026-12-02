@@ -165,12 +165,140 @@
       s.online = Boolean(online);
     }
 
+    /**
+     * Aplikuje už overený príkaz. Vráti chybu (409) alebo null.
+     * Stavové konflikty (ručné ovládanie počas automatického režimu, presýtená pôda)
+     * sa dajú posúdiť až s ohľadom na aktuálny stav zariadenia.
+     */
+    function applyCommand(cmd) {
+      const autoAfter = cmd.autoMode !== undefined ? cmd.autoMode : s.autoMode;
+      if (cmd.fan !== undefined && autoAfter) {
+        return {
+          code: 'auto_mode_active',
+          message: 'Ventilátor nemožno ovládať ručne, kým je zapnutý automatický režim.',
+        };
+      }
+      if (cmd.pump === true && s.soilMoisture >= SOIL_CUTOFF) {
+        return {
+          code: 'soil_saturated',
+          message: 'Pôda je dostatočne vlhká, čerpadlo nie je možné zapnúť.',
+        };
+      }
+      // Všetky kontroly prebehli – zmeny sa vykonajú naraz (atomicky)
+      Object.keys(cmd).forEach(function (key) {
+        s[key] = cmd[key];
+      });
+      return null;
+    }
+
+    /**
+     * Simulácia HTTP rozhrania zariadenia. Rovnaké cesty a stavové kódy bude neskôr
+     * poskytovať webový server na ESP8266:
+     *   GET  /api/state    -> aktuálny stav
+     *   POST /api/control  -> zmena ovládacích prvkov (JSON v tele požiadavky)
+     * @returns {{status:number, body:string}} body je vždy JSON reťazec
+     */
+    function handleRequest(method, path, body) {
+      if (!s.online) {
+        return respond(503, errorBody({ code: 'device_offline', message: 'Zariadenie nie je dostupné.' }));
+      }
+      if (path === '/api/state') {
+        if (method !== 'GET') return respond(405, errorBody(ERRORS.method));
+        return respond(200, { ok: true, state: getState() });
+      }
+      if (path === '/api/control') {
+        if (method !== 'POST') return respond(405, errorBody(ERRORS.method));
+        let cmd;
+        try {
+          cmd = JSON.parse(body);
+        } catch (e) {
+          return respond(400, errorBody({ code: 'invalid_json', message: 'Telo požiadavky nie je platný JSON.' }));
+        }
+        const invalid = validateCommand(cmd);
+        if (invalid) return respond(400, errorBody(invalid));
+        const conflict = applyCommand(cmd);
+        if (conflict) return respond(409, errorBody(conflict));
+        return respond(200, { ok: true, state: getState() });
+      }
+      return respond(404, errorBody({ code: 'not_found', message: 'Neznáma cesta: ' + path }));
+    }
+
     // Prvotný výpočet osvetlenia, aby nebolo na začiatku nulové
     tick();
     s.ticks = 0;
 
-    return { tick: tick, getState: getState, setOnline: setOnline };
+    return {
+      tick: tick,
+      getState: getState,
+      setOnline: setOnline,
+      handleRequest: handleRequest,
+    };
   }
 
-  return { createDevice: createDevice, LIMITS: LIMITS, SOIL_CUTOFF: SOIL_CUTOFF };
+  /* ---------- Validácia vstupov ---------- */
+
+  const ERRORS = {
+    method: { code: 'method_not_allowed', message: 'Nepovolená HTTP metóda.' },
+  };
+
+  /** Typy polí, ktoré môže príkaz obsahovať. */
+  const COMMAND_FIELDS = Object.freeze({
+    fan: 'boolean',
+    pump: 'boolean',
+    growLight: 'boolean',
+    autoMode: 'boolean',
+    setpoint: 'number',
+  });
+
+  /**
+   * Overí príkaz od používateľa. Vráti objekt {code, message} s popisom chyby,
+   * alebo null, ak je príkaz v poriadku.
+   */
+  function validateCommand(cmd) {
+    if (cmd === null || typeof cmd !== 'object' || Array.isArray(cmd)) {
+      return { code: 'invalid_body', message: 'Príkaz musí byť JSON objekt.' };
+    }
+    const keys = Object.keys(cmd);
+    if (keys.length === 0) {
+      return { code: 'empty_command', message: 'Príkaz neobsahuje žiadnu zmenu.' };
+    }
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const expected = COMMAND_FIELDS[key];
+      if (!expected) {
+        return { code: 'unknown_field', message: 'Neznáme pole: ' + key };
+      }
+      if (typeof cmd[key] !== expected) {
+        return { code: 'invalid_type', message: 'Pole ' + key + ' musí byť typu ' + expected + '.' };
+      }
+    }
+    if (cmd.setpoint !== undefined) {
+      if (!Number.isFinite(cmd.setpoint)) {
+        return { code: 'invalid_value', message: 'Cieľová teplota musí byť konečné číslo.' };
+      }
+      const lim = LIMITS.setpoint;
+      if (cmd.setpoint < lim.min || cmd.setpoint > lim.max) {
+        return {
+          code: 'out_of_range',
+          message: 'Cieľová teplota musí byť v rozsahu ' + lim.min + ' – ' + lim.max + ' ' + lim.unit + '.',
+        };
+      }
+    }
+    return null;
+  }
+
+  function errorBody(error) {
+    return { ok: false, error: error };
+  }
+
+  function respond(status, payload) {
+    return { status: status, body: JSON.stringify(payload) };
+  }
+
+  return {
+    createDevice: createDevice,
+    validateCommand: validateCommand,
+    LIMITS: LIMITS,
+    SOIL_CUTOFF: SOIL_CUTOFF,
+  };
 });
