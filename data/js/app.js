@@ -56,6 +56,13 @@
     },
   };
 
+  /** Texty pre denník podľa ovládaného zariadenia: [po zapnutí, po vypnutí]. */
+  const ACTUATOR_TEXT = {
+    fan: ['Ventilátor zapnutý', 'Ventilátor vypnutý'],
+    pump: ['Čerpadlo zapnuté', 'Čerpadlo vypnuté'],
+    growLight: ['Rastové svetlo zapnuté', 'Rastové svetlo vypnuté'],
+  };
+
   /* ---------- Stav aplikácie ---------- */
 
   const app = {
@@ -103,15 +110,78 @@
     document.body.classList.toggle('is-offline', !online);
   }
 
+  /** Nastaví odznak „ZAP“ / „VYP“. */
+  function renderBadge(key, on) {
+    const badge = $('[data-badge="' + key + '"]');
+    badge.textContent = on ? 'ZAP' : 'VYP';
+    badge.classList.toggle('badge--on', on);
+  }
+
+  /** Povolí alebo zakáže ovládacie prvky podľa stavu zariadenia. */
+  function updateControlsEnabled() {
+    const auto = Boolean(app.lastState && app.lastState.settings.autoMode);
+    document.querySelectorAll('[data-actuator], #sw-auto, #setpoint-range, #setpoint-number').forEach(function (el) {
+      el.disabled = !app.online;
+    });
+    // Ventilátor ovláda termostat, kým je zapnutý automatický režim
+    $('#sw-fan').disabled = !app.online || auto;
+    $('#hint-fan').hidden = !auto;
+  }
+
+  /** Zobrazí alebo skryje chybu pri zadávaní cieľovej teploty. */
+  function showSetpointError(message) {
+    const box = $('#setpoint-error');
+    box.hidden = !message;
+    box.textContent = message || '';
+    $('#setpoint-number').parentElement.dataset.invalid = message ? 'true' : 'false';
+  }
+
+  /** Premietne nastavenia do posuvníka a číselného poľa (ak ich používateľ práve needituje). */
+  function renderSettings(settings, force) {
+    renderBadge('autoMode', settings.autoMode);
+    $('#sw-auto').checked = settings.autoMode;
+    const range = $('#setpoint-range');
+    const number = $('#setpoint-number');
+    const editing = document.activeElement === range || document.activeElement === number;
+    if (force || !editing) {
+      range.value = settings.setpoint;
+      number.value = formatNumber(settings.setpoint, Number.isInteger(settings.setpoint) ? 0 : 1);
+      showSetpointError('');
+    }
+  }
+
   /** Vykreslí celý stav zariadenia. */
-  function render(state) {
+  function render(state, forceSettings) {
     app.lastState = state;
     $('#device-id').textContent = state.device.id;
     $('#sim-time').textContent = state.device.simTime;
     Object.keys(state.sensors).forEach(function (name) {
       renderSensor(name, state.sensors[name]);
     });
+    document.querySelectorAll('[data-actuator]').forEach(function (input) {
+      const on = state.actuators[input.dataset.actuator];
+      input.checked = on;
+      renderBadge(input.dataset.actuator, on);
+    });
+    renderSettings(state.settings, forceSettings);
+    updateControlsEnabled();
     $('#json-view').textContent = JSON.stringify(state, null, 2);
+  }
+
+  /* ---------- Denník udalostí ---------- */
+
+  /** Pridá záznam na začiatok denníka. type: info | ok | warn | error */
+  function addLog(text, type) {
+    const list = $('#log');
+    const item = document.createElement('li');
+    item.dataset.type = type || 'info';
+    const time = document.createElement('time');
+    time.textContent = new Date().toLocaleTimeString('sk-SK');
+    const message = document.createElement('span');
+    message.textContent = text;
+    item.append(time, message);
+    list.prepend(item);
+    while (list.children.length > LOG_LENGTH) list.lastElementChild.remove();
   }
 
   /* ---------- Získavanie stavu ---------- */
@@ -122,8 +192,75 @@
     return app.client.getState().then(function (res) {
       app.online = res.ok;
       renderConnection(res.ok);
-      if (res.ok) render(res.state);
+      if (res.ok) {
+        render(res.state);
+      } else {
+        updateControlsEnabled();
+      }
     });
+  }
+
+  /* ---------- Odosielanie príkazov ---------- */
+
+  /**
+   * Odošle príkaz zariadeniu. Pri úspechu vykreslí nový stav, pri chybe
+   * zapíše správu do denníka a vráti ovládacie prvky do skutočného stavu.
+   */
+  function sendCommand(command, successText) {
+    return app.client.sendCommand(command).then(function (res) {
+      if (res.ok) {
+        render(res.state, true);
+        if (successText) addLog(successText, 'ok');
+      } else {
+        addLog(res.error.message, 'error');
+        if (res.error.code === 'device_offline' || res.error.code === 'network_error') {
+          app.online = false;
+          renderConnection(false);
+        }
+        if (app.lastState) render(app.lastState, true);
+        updateControlsEnabled();
+      }
+      return res;
+    });
+  }
+
+  /** Spracuje hodnotu cieľovej teploty z posuvníka alebo číselného poľa. */
+  function submitSetpoint(text) {
+    const parsed = GreenhouseDevice.parseSetpointInput(text);
+    if (!parsed.ok) {
+      showSetpointError(parsed.message);   // neplatný vstup sa vôbec neodošle
+      return;
+    }
+    showSetpointError('');
+    $('#setpoint-range').value = parsed.value;
+    sendCommand({ setpoint: parsed.value }, 'Cieľová teplota nastavená na ' + formatNumber(parsed.value, 1) + ' °C');
+  }
+
+  /** Pripojí obsluhu udalostí na ovládacie prvky. */
+  function bindControls() {
+    document.querySelectorAll('[data-actuator]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        const key = input.dataset.actuator;
+        const texts = ACTUATOR_TEXT[key];
+        const command = {};
+        command[key] = input.checked;
+        sendCommand(command, input.checked ? texts[0] : texts[1]);
+      });
+    });
+
+    $('#sw-auto').addEventListener('change', function (event) {
+      const on = event.target.checked;
+      sendCommand({ autoMode: on }, on ? 'Automatický režim zapnutý' : 'Automatický režim vypnutý – ventilátor ovládate ručne');
+    });
+
+    const range = $('#setpoint-range');
+    const number = $('#setpoint-number');
+    range.addEventListener('input', function () {
+      number.value = formatNumber(range.value, Number.isInteger(Number(range.value)) ? 0 : 1);
+      showSetpointError('');
+    });
+    range.addEventListener('change', function () { submitSetpoint(range.value); });
+    number.addEventListener('change', function () { submitSetpoint(number.value); });
   }
 
   /* ---------- Štart ---------- */
@@ -141,6 +278,8 @@
     }
     app.client = GreenhouseApi.createClient(transport);
 
+    bindControls();
+    addLog('Rozhranie spustené (' + (app.simulated ? 'simulované zariadenie' : 'skutočné zariadenie') + ')', 'info');
     poll();
     window.setInterval(poll, POLL_INTERVAL_MS);
   }
