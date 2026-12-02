@@ -5,7 +5,7 @@ NODE ?= node
 PORT ?= 8080
 
 .DEFAULT_GOAL := help
-.PHONY: help run clean
+.PHONY: help run check test clean
 
 help: ## Zobrazí dostupné príkazy
 	@echo "Dostupné príkazy:"
@@ -13,6 +13,12 @@ help: ## Zobrazí dostupné príkazy
 
 run: ## Spustí lokálny webový server (http://localhost:8080)
 	$(NODE) tools/serve.js data $(PORT)
+
+check: ## Skontroluje syntax JavaScriptu a štruktúru HTML
+	$(NODE) tools/check.js
+
+test: ## Spustí automatizované testy
+	$(NODE) --test "tests/**/*.test.js"
 
 clean: ## Odstráni vygenerované súbory (dist/)
 	$(NODE) -e "require('fs').rmSync('dist', { recursive: true, force: true })"
